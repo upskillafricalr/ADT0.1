@@ -50,6 +50,7 @@ small{opacity:.75}
 <!-- STEP 1: FORM -->
 <section id="s1" class="card">
   <form id="form" novalidate>
+    <input id="hp" tabindex="-1" autocomplete="off" aria-hidden="true" style="position:absolute;left:-9999px;opacity:0;height:0">
     <div class="grid">
       <div class="full"><label for="fullName">Full name</label><input id="fullName" required autocomplete="name"></div>
       <div><label for="email">Email</label><input id="email" type="email" required autocomplete="email"></div>
@@ -99,7 +100,7 @@ small{opacity:.75}
 
 <script>
 /* ====== CONFIG: paste your Apps Script Web App URL here ====== */
-const API_URL = "https://script.google.com/macros/s/AKfycbwZKHSPF33v6gJQSq8clCaXPPgD2R_1LYVn_GlgsikaUruaG4sefTMeUSe3FQdgvtEL/exec";
+const API_URL = "PASTE_YOUR_APPS_SCRIPT_WEB_APP_URL_HERE";
 const TITLE = "Advocates Development Training 0.1";
 /* ============================================================== */
 
@@ -109,32 +110,33 @@ COUNTRIES.forEach(o=>{const e=document.createElement("option");e.textContent=o.n
 
 let reg = null;
 
+const api = body => fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) }).then(r => r.json());
+const netMsg = e => e instanceof TypeError ? "Could not reach the server. Check your connection and try again." : e.message;
+
 $("form").addEventListener("submit", async ev => {
   ev.preventDefault(); $("err").textContent = "";
   const ids = ["fullName","email","phone","whatsapp","gender","country","city","occupation","organization","category","experience","motivation","heard"];
   const data = {}; ids.forEach(i => data[i] = $(i).value.trim());
   for (const k of ["fullName","email","phone","gender","country","occupation","category"])
     if (!data[k]) return $("err").textContent = "Please complete all required fields.";
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email)) return $("err").textContent = "Enter a valid email address.";
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(data.email)) return $("err").textContent = "Please check your email address. The address you indicated was not found.";
   if (data.experience.length < 30) return $("err").textContent = "Please describe your previous work in a few sentences (at least 30 characters).";
   if (API_URL.startsWith("PASTE")) return $("err").textContent = "Setup needed: add the Apps Script URL in index.html.";
 
-  const btn = $("submitBtn"); btn.disabled = true; btn.textContent = "Submitting…";
+  const btn = $("submitBtn"); btn.disabled = true; btn.textContent = "Please wait… checking your email";
   try {
-    // text/plain avoids a CORS preflight, which Apps Script does not support
-    const r = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(data) });
-    const res = await r.json();
+    const res = await api({ action: "register", hp: $("hp").value, ...data });
     if (!res.ok) throw new Error(res.error || "Submission failed");
     reg = { emailed: !!res.emailSent, dup: !!res.duplicate, email: data.email, regNo: res.regNo, name: res.fullName || data.fullName, country: res.country || data.country, occupation: res.occupation || data.occupation };
     $("cName").textContent = reg.name.split(" ")[0];
     $("cReg").textContent = reg.regNo;
     $("mailNote").textContent = reg.dup ? "This email was already registered. Here is your original ID."
-      : reg.emailed ? "A confirmation email with the training details was sent to " + reg.email + ". Check your spam folder if you don't see it."
-      : "You are registered. We could not send the email right now, but we will contact you.";
+      : reg.emailed ? "Successfully registered! Check your email (" + reg.email + ") for more details. Look in your spam folder if you don't see it."
+      : "Successfully registered. We could not send the email right now, but we will contact you.";
     $("s1").classList.add("hide"); $("s2").classList.remove("hide");
     window.scrollTo({ top: 0, behavior: "smooth" });
   } catch (e) {
-    $("err").textContent = "Could not submit. Check your connection and try again. (" + e.message + ")";
+    $("err").textContent = netMsg(e);
     btn.disabled = false; btn.textContent = "Submit application";
   }
 });
@@ -214,7 +216,7 @@ async function saveFlyer() {
     const r = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" },
       body: JSON.stringify({ action: "saveFlyer", regNo: reg.regNo, email: reg.email, image }) });
     const j = await r.json();
-    note.textContent = j.ok ? "Your flyer was saved to your registration." : "Flyer is ready. It could not be saved to the database.";
+    note.textContent = j.ok ? "Your flyer was saved to your registration." : "Flyer is ready. It could not be saved (" + (j.error || "unknown error") + ").";
   } catch (e) { note.textContent = "Flyer is ready. It could not be saved to the database."; }
 }
 
